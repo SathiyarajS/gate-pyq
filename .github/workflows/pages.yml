@@ -129,6 +129,8 @@ jobs:
         continue-on-error: true
       - name: Check links
         run: python scripts/check_links.py _site
+      - name: Check search-engine basics (titles, descriptions, canonicals, sitemap)
+        run: python scripts/checks/check_seo.py _site
       - name: Report size
         run: du -sh _site _site/pdf _site/assets/questions
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main'

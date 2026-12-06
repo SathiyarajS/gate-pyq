@@ -18,7 +18,7 @@ Use **Report issue** under the question, or the site's **Feedback** page. Every 
 ## How it is built
 
 - `data/questions.json` holds the questions, answers, official keys and solutions. Each question's crop box is in `data/crops.json`, and its rendered image is in `site-assets/q/`.
-- `scripts/build_site.py` generates the static site, and `scripts/build_pdfs.py` the PDFs. Every push to `main` rebuilds and redeploys the site through GitHub Actions (`.github/workflows/pages.yml`).
+- `scripts/build_site.py` generates the static site, and `scripts/build_pdfs.py` the PDFs. Every question also has its own page at `q/<question-id>/` (the address **Copy link** shares), and a release build writes `sitemap.xml`, `robots.txt`, page titles, descriptions, canonical links, link-preview tags and breadcrumb data; `scripts/checks/check_seo.py` checks them in CI. To verify the site in Google Search Console, put the HTML-tag code in `google_site_verification` in `data/site-settings.json`; if the site moves to its own domain, set `site_url` there too. Every push to `main` rebuilds and redeploys the site through GitHub Actions (`.github/workflows/pages.yml`).
 - The source question papers are not stored here; only each paper's link and sha256 fingerprint are kept. See [sources/README.md](sources/README.md).
 - **New exam years** are added in one agent run. See [Adding a new year](#adding-a-new-year).
 

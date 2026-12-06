@@ -3,6 +3,7 @@
 import argparse, collections, hashlib, html, json, math, re, shutil, subprocess, sys
 from pathlib import Path
 from urllib.parse import quote, urlparse
+from xml.sax.saxutils import escape as xml_escape
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from markupsafe import Markup
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,8 +16,29 @@ import animations
 from reader_text import reader, answer
 TITLES = ['Digital Logic','Computer Organization & Architecture','Programming in C','Data Structures','Algorithms','Theory of Computation','Compiler Design','Operating Systems','Database Management Systems','Computer Networks','General Aptitude','Discrete Mathematics','Engineering Mathematics & Other Topics']
 
+SITE_URL = 'https://sathiyarajs.github.io/gate-pyq/'  # override with "site_url" in data/site-settings.json (e.g. a custom domain)
+
 def load(path, default=None):
     return json.loads(path.read_text()) if path.exists() else default
+
+_LATEX_WORDS = {'le':'≤','leq':'≤','ge':'≥','geq':'≥','ne':'≠','neq':'≠','times':'×','cdot':'·','to':'→','rightarrow':'→','in':'∈','cup':'∪','cap':'∩','infty':'∞','lfloor':'⌊','rfloor':'⌋','lceil':'⌈','rceil':'⌉','log':'log','lg':'lg','ln':'ln','min':'min','max':'max','mod':'mod','oplus':'⊕','land':'∧','lor':'∨','neg':'¬'}
+
+def plain(value, limit=155):
+    """One line of plain text for meta descriptions: no markup, LaTeX or code fences."""
+    text = re.sub(r'```[^\n]*\n(.*?)```', r'\1', str(value or ''), flags=re.S)
+    text = re.sub(r'\\[()\[\]]|\$\$', '', text)
+    text = re.sub(r'\\([A-Za-z]+)', lambda m: _LATEX_WORDS.get(m.group(1), m.group(1) if len(m.group(1)) > 1 else ''), text)
+    text = re.sub(r'[{}*_`#^]+|\\', ' ', text)
+    text = re.sub(r'\s+', ' ', text).strip()
+    text = re.sub(r'\s+([,.;:?)])', r'\1', text)
+    if len(text) > limit:
+        text = text[:limit - 1].rsplit(' ', 1)[0].rstrip(',;:(') + '…'
+    return text
+
+def paper_seo(paper_id):
+    """CS-2014-S2 -> 'GATE CSE 2014 Set 2'."""
+    m = re.match(r'CS-(\d{4})(?:-S(\d+))?$', paper_id)
+    return ('GATE CSE ' + m.group(1) + (' Set ' + m.group(2) if m.group(2) else '')) if m else paper_id
 
 def safe_url(value):
     return str(value) if value and urlparse(str(value)).scheme in ('https','http') else ''
@@ -154,6 +176,9 @@ def main():
     # Reviewed redrawn text is kept and checked, but only shown when switched on in data/site-settings.json.
     settings=load(ROOT/'data/site-settings.json',{})
     show_redrawn=bool(settings.get('show_redrawn_text',False))
+    site_url=(settings.get('site_url') or SITE_URL).rstrip('/')+'/'
+    if urlparse(site_url).scheme!='https':raise SystemExit('site_url must be an https address')
+    verification=str(settings.get('google_site_verification') or '')
     pmap={p['paper_id']:p for p in papers}; groups=collections.defaultdict(list); issues=[]
     off_syllabus,syllabus=site_features.load_syllabus(ROOT,topics)
     unknown=[qid for part in syllabus['questions'].values() for qid in part if qid not in {q['question_id'] for q in questions}]
@@ -188,7 +213,7 @@ def main():
         key_letters=re.findall(r'[A-Z]',q['practice_key']) if re.fullmatch(r'[A-Z](;[A-Z])*',q['practice_key']) else []
         last=max(['D']+key_letters);q['choices']=[chr(c) for c in range(ord('A'),ord(last)+1)]
         q['permalink']='q/'+q['question_id']+'/'
-        q['report']='https://github.com/SathiyarajS/gate-pyq/issues/new?'+ 'title='+quote('['+q['question_id']+'] ')+'&body='+quote('Question: https://sathiyarajs.github.io/gate-pyq/'+q['permalink']+'\n\nDescribe the issue and cite the source page:\n')
+        q['report']='https://github.com/SathiyarajS/gate-pyq/issues/new?'+ 'title='+quote('['+q['question_id']+'] ')+'&body='+quote('Question: '+site_url+q['permalink']+'\n\nDescribe the issue and cite the source page:\n')
         groups[subject].append(q)
     # Previously recorded repeats: links on every question and a separate folded study view.
     display=json.loads((ROOT/'data/display-answers.json').read_text()) if (ROOT/'data/display-answers.json').exists() else {}
@@ -268,15 +293,22 @@ def main():
     env.globals['star_url']=settings.get('star_worker_url','').rstrip('/')  # the Star button appears once its worker is deployed
     counts={s:len(qs) for s,qs in groups.items()};titles={s:TITLES[int(s[:2])-1] for s in groups}
     cards=[dict(slug=s,title=titles[s],count=counts[s],topics=len(topics.get(s,{}).get('topics',[]))) for s in sorted(groups)]
+    sitemap=[]  # indexable pages, in build order
     def render(path,**ctx):
         target=out/path/'index.html';target.parent.mkdir(parents=True,exist_ok=True)
         prefix='../'*len(Path(path).parts) if path else './'
-        target.write_text(env.get_template('page.html').render(prefix=prefix,cards=cards,inventory_years=inventory_years,paper_count=len(papers),issues=issues,syllabus=syllabus,w=weights,preview=not args.release,has_math=has_math,redrawn=redrawn,redrawn_percent=round(100*redrawn/len(questions),2),**ctx))
+        kind=ctx.get('kind')
+        canonical=site_url+(ctx['target'] if kind=='redirect' else (path+'/' if path else ''))
+        data=[]
+        if kind=='home':data.append({'@context':'https://schema.org','@type':'WebSite','name':'GATE CS Archive','alternateName':'GATE CSE Previous Year Questions','url':site_url,'description':ctx.get('description',''),'inLanguage':'en'})
+        if ctx.get('crumbs'):data.append({'@context':'https://schema.org','@type':'BreadcrumbList','itemListElement':[{'@type':'ListItem','position':i,'name':name,'item':site_url+url} for i,(name,url) in enumerate(ctx['crumbs'],1)]})
+        if args.release and kind not in ('redirect','searchdoc','offline','feedback'):sitemap.append(canonical)
+        target.write_text(env.get_template('page.html').render(prefix=prefix,canonical=canonical,site_url=site_url,verification=verification,jsonld=data,cards=cards,inventory_years=inventory_years,paper_count=len(papers),issues=issues,syllabus=syllabus,w=weights,preview=not args.release,has_math=has_math,redrawn=redrawn,redrawn_percent=round(100*redrawn/len(questions),2),**ctx))
     topic_titles={(s,t['id']):t['title'] for s in groups for t in topics.get(s,{}).get('topics',[])}
     weights=site_features.weightage(questions,titles,topic_titles,off_syllabus)
     packs=[]  # what each subject or paper needs to work offline
     def sortkey(q):return (-q['year'],q['paper_id'],tuple(int(n) for n in re.findall(r'\d+',q['source_question_number'])))
-    search=[];canonical={};subject_seen=[];paper_seen=[]
+    search=[];subject_seen=[];paper_seen=[]
     for subject,qs in sorted(groups.items()):
         topic_list=topics.get(subject,{}).get('topics',[]) or [{'id':'unreviewed','title':'Draft grouping: topic review pending'}]
         allowed={t['id'] for t in topic_list};off_topics={t for (s,t) in off_syllabus if s==subject};urls=[subject+'/index.json','search.json']
@@ -298,15 +330,15 @@ def main():
             members=sorted([u['representative']]+u['alternatives'],key=sortkey);gid=u['group']['id']
             for n,q in enumerate(members):q['similar']=dict(url=f'{subject}/similar/{gid}/#'+q['question_id'],others=len(members)-1);q['alt']=n>0
             similar_pages.append((gid,u['group'],members))
-        render(subject,title=titles[subject],kind='subject',questions=qs,subject=subject,topics=topic_list,total=len(qs),heat=heat,off_topics=off_topics,topic_weights=weights['subject_topics'][subject] if weights else None,years=years(qs),pageable=True);urls.append(subject+'/')
-        for q in qs:canonical[q['question_id']]=subject+'/#'+q['question_id'];subject_seen.append(q['question_id'])
+        render(subject,title=titles[subject],kind='subject',seo_title=f'{titles[subject]} GATE CSE PYQs ({inventory_years[0]}–{inventory_years[-1]}) with Solutions',description=f'All {len(qs)} GATE CSE {titles[subject]} previous year questions from {inventory_years[0]}–{inventory_years[-1]}, grouped into {len(topic_list)} topics, with answer keys, step-by-step solutions and free PDFs.',crumbs=[('Home',''),(titles[subject],subject+'/')],questions=qs,subject=subject,topics=topic_list,total=len(qs),heat=heat,off_topics=off_topics,topic_weights=weights['subject_topics'][subject] if weights else None,years=years(qs),pageable=True);urls.append(subject+'/')
+        subject_seen.extend(q['question_id'] for q in qs)
         for t in topic_list:
             tqs=[q for q in qs if q['topic']==t['id']];base=f'{subject}/topic/{t["id"]}'
-            render(base,title=titles[subject]+' · '+t['title'],kind='topic',questions=tqs,subject=subject,topics=topic_list,total=len(tqs),off_topics=off_topics,topic_off=off_syllabus.get((subject,t['id'])),years=years(tqs),pageable=True);urls.append(base+'/')
+            render(base,title=titles[subject]+' · '+t['title'],kind='topic',seo_title=f"{t['title']}: {titles[subject]} GATE CSE PYQs with Solutions",description=f"{len(tqs)} GATE CSE previous year questions on {t['title']} ({titles[subject]}), newest first, with answer keys and step-by-step solutions.",crumbs=[('Home',''),(titles[subject],subject+'/'),(t['title'],base+'/')],questions=tqs,subject=subject,topics=topic_list,total=len(tqs),off_topics=off_topics,topic_off=off_syllabus.get((subject,t['id'])),years=years(tqs),pageable=True);urls.append(base+'/')
             for n in range(2,math.ceil(len(tqs)/10)+1):render(f'{base}/page/{n}',title=t['title'],kind='redirect',target=base+'/')
         for gid,group,members in similar_pages:
             repeat_only=gid.startswith('repeat-')
-            render(f'{subject}/similar/{gid}',title=group['title'],kind='similar',questions=members,subject=subject,subject_title=titles[subject],total=len(members),group_note='GATE asked this question again.' if repeat_only else '',method_note='' if repeat_only else question_groups.reader_note(group));urls.append(f'{subject}/similar/{gid}/')
+            render(f'{subject}/similar/{gid}',title=group['title'],kind='similar',seo_title=f"{group['title']}: similar GATE CSE questions",description=f"{len(members)} GATE CSE questions on {group['title']} ({titles[subject]}) that are solved the same way, with answers and worked solutions.",crumbs=[('Home',''),(titles[subject],subject+'/'),(group['title'],f'{subject}/similar/{gid}/')],questions=members,subject=subject,subject_title=titles[subject],total=len(members),group_note='GATE asked this question again.' if repeat_only else '',method_note='' if repeat_only else question_groups.reader_note(group));urls.append(f'{subject}/similar/{gid}/')
         # Older paginated and study-view addresses move to the single subject page.
         for n in range(2,math.ceil(len(qs)/10)+1):render(f'{subject}/page/{n}',title=titles[subject],kind='redirect',target=subject+'/')
         for view in ('unique','patterns'):
@@ -324,13 +356,24 @@ def main():
     for paper in papers:
         qs=[q for q in questions if q['paper_id']==paper['paper_id']];qs.sort(key=lambda q:tuple(int(n) for n in re.findall(r'\d+',q['source_question_number'])))
         paper_seen.extend(q['question_id'] for q in qs)
-        render('papers/'+paper['paper_id'],title=paper_label(paper['paper_id']),kind='paper',questions=qs,paper_view=True,total=len(qs))
+        render('papers/'+paper['paper_id'],title=paper_label(paper['paper_id']),kind='paper',seo_title=paper_seo(paper['paper_id'])+' Question Paper with Answer Key & Solutions',description=f"All {len(qs)} questions of the {paper_seo(paper['paper_id'])} paper in exam order, with the official answer key where published and step-by-step solutions.",crumbs=[('Home',''),('Papers','papers/'),(paper_seo(paper['paper_id']),'papers/'+paper['paper_id']+'/')],questions=qs,paper_view=True,total=len(qs))
         packs.append(dict(id=paper['paper_id'],title=paper_label(paper['paper_id']),group='paper',note=f'{len(qs)} questions',urls=['papers/'+paper['paper_id']+'/']+['assets/questions/'+c['file'] for q in qs for c in q.get('original_crops',[])]))
-    for qid,target in canonical.items():render('q/'+qid,title=qid,kind='redirect',target=target)
-    render('',title='GATE CS previous year questions',kind='home',total=len(questions))
-    render('papers',title='All papers',kind='papers',papers=[dict(p,label=paper_label(p['paper_id'])) for p in sorted(papers,key=lambda p:p['paper_id'],reverse=True)])
-    render('about',title='About this archive',kind='about',total_questions=len(questions))
-    if weights:render('weightage',title='Where the marks are.',kind='weightage',total=len(questions))
+    # One page per question, in paper order with previous/next: the address that "Copy link" shares and search engines index.
+    for paper in papers:
+        qs=[q for q in questions if q['paper_id']==paper['paper_id']];qs.sort(key=lambda q:tuple(int(n) for n in re.findall(r'\d+',q['source_question_number'])))
+        pname=paper_seo(paper['paper_id'])
+        for i,q in enumerate(qs):
+            subject=q['subject_dir'];named=q['question_title'] and q['question_title']!=q['question_id']
+            label=f"{pname} Q{q['number']}";topic=q['topic'] if q['topic']!='unreviewed' else None
+            crumbs=[('Home',''),(titles[subject],subject+'/')]+([(topic_titles[(subject,topic)],f'{subject}/topic/{topic}/')] if topic and (subject,topic) in topic_titles else [])+[(f"Q{q['number']} ({paper['year']}{' '+q['session'] if q['session'] else ''})",q['permalink'])]
+            render(q['permalink'].rstrip('/'),title=q['question_title'] if named else label,kind='question',q=q,subject=subject,subject_title=titles[subject],paper_name=pname,
+                   topic_title=topic_titles.get((subject,topic)) if topic else None,prev=qs[i-1] if i else None,next=qs[i+1] if i+1<len(qs) else None,
+                   seo_title=(f"{q['question_title']}: {label}" if named else f'{label}: {titles[subject]}'),
+                   description=plain(f"{label} ({titles[subject]}): {q['question_text']}",158),crumbs=crumbs,paper_view=False)
+    render('',title='GATE CS previous year questions',kind='home',seo_title=f'GATE CSE Previous Year Questions ({inventory_years[0]}–{inventory_years[-1]}) with Solutions',description=f'All {len(questions):,} GATE Computer Science questions from {inventory_years[0]}–{inventory_years[-1]} with answer keys, step-by-step solutions, animated walk-throughs and free GATE-pattern mock tests. No sign-up.',total=len(questions))
+    render('papers',title='All papers',kind='papers',seo_title=f'All GATE CSE Question Papers ({inventory_years[0]}–{inventory_years[-1]}) with Answer Keys',description=f'Every GATE Computer Science question paper from {inventory_years[0]}–{inventory_years[-1]} ({len(papers)} papers), each in exam order with answer keys and worked solutions.',crumbs=[('Home',''),('Papers','papers/')],papers=[dict(p,label=paper_label(p['paper_id'])) for p in sorted(papers,key=lambda p:p['paper_id'],reverse=True)])
+    render('about',title='About this archive',kind='about',description='How the GATE CS Archive was built: sources, official answer keys, how solutions were checked, known discrepancies and licences.',total_questions=len(questions))
+    if weights:render('weightage',title='Where the marks are.',kind='weightage',seo_title='GATE CSE Subject and Topic Weightage',description='How many marks each GATE CSE subject and topic has carried in past papers, so you can see where the marks are before you plan revision.',crumbs=[('Home',''),('Weightage','weightage/')],total=len(questions))
     # Mock test: pool and weights at build time; sampling, exam UI and marking run in the browser.
     mock=mock_pool.write_mock(out,questions,titles,topic_titles,ds)
     mock_counts=collections.Counter(p['s'] for p in mock['pool'])
@@ -343,7 +386,7 @@ def main():
         if not m:raise SystemExit('Mock review: no answer block for '+p['i'])
         body=m.group(1);steps=re.search(r'<details class="steps js-only">.*?</details>',body,re.S)
         (out/'mock'/'a'/(p['i']+'.json')).write_text(json.dumps(dict(html=(body[:steps.start()]+body[steps.end():] if steps else body).strip(),steps=bool(steps)),ensure_ascii=False))
-    render('mock',title='GATE CS mock test',kind='mock',mock=dict(total=len(mock['pool']),official=sum(p['ks']=='o' for p in mock['pool']),borderline=sum(p['b'] for p in mock['pool']),recent_from=mock['recent_from'],latest=mock['latest'],recent_papers=mock['recent_papers'],mix_from=mock['mix_from'],subjects=sorted(((mock['names'][s],mock_counts[s],mock['weights']['subjects'].get(s)) for s in mock_counts),key=lambda r:-(r[2] or 15))))
+    render('mock',title='GATE CS mock test',kind='mock',seo_title='Free GATE CSE Mock Test: 65 Questions, GATE Pattern',description='A free, full-length GATE CSE mock test drawn from real previous year questions: 65 questions, 100 marks, 3-hour timer, virtual calculator, negative marking and a topic-wise score report.',crumbs=[('Home',''),('Mock test','mock/')],mock=dict(total=len(mock['pool']),official=sum(p['ks']=='o' for p in mock['pool']),borderline=sum(p['b'] for p in mock['pool']),recent_from=mock['recent_from'],latest=mock['latest'],recent_papers=mock['recent_papers'],mix_from=mock['mix_from'],subjects=sorted(((mock['names'][s],mock_counts[s],mock['weights']['subjects'].get(s)) for s in mock_counts),key=lambda r:-(r[2] or 15))))
     render('feedback',title='Feedback',kind='feedback')
     render('discrepancies',title='About this archive',kind='redirect',target='about/')  # former page; notes now sit with each answer
     (out/'search.json').write_text(json.dumps(search,ensure_ascii=False))
@@ -357,6 +400,10 @@ def main():
     render('offline',title='Study without a connection.',kind='offline',packs=pack_index,offline_total=offline_total)
     site_features.finish_offline(out,core_files,(ROOT/'templates/site/sw.js').read_text())
     assert collections.Counter(subject_seen)==collections.Counter(seen)==collections.Counter(paper_seen)
+    if args.release:
+        # Search engines: every indexable page, plus a robots.txt that points to it (read only at a domain root, so it matters once the site has its own domain).
+        (out/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+''.join(f'<url><loc>{xml_escape(u)}</loc></url>\n' for u in sitemap)+'</urlset>\n')
+        (out/'robots.txt').write_text(f'User-agent: *\nAllow: /\nSitemap: {site_url}sitemap.xml\n')
     (out/'build-report.json').write_text(json.dumps({'mode':'release' if args.release else 'private-preview','redrawn_questions':redrawn,'redrawn_text_shown':show_redrawn,'redrawn_by_paper':redrawn_by_paper,'questions':len(questions),'papers':len(papers),'subject_counts':counts,'limitations':issues,'original_crop_questions':len(crop_assets),'original_crop_parts':sum(map(len,crop_assets.values())),'topic_review_counts':dict(topic_review_counts),'topic_nonreviewed_ids':nonreviewed_topics},indent=2))
     print(f'Built {"RELEASE" if args.release else "PRIVATE PREVIEW"}: {len(questions)} questions, {len(papers)} papers, {len(groups)} subjects in {out}')
     print('\n'.join(issues))

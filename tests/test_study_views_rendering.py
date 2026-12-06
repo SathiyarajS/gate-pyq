@@ -69,8 +69,18 @@ class StudyViewRenderingTest(unittest.TestCase):
         for path in ('page/2', 'unique', 'patterns', 'patterns/page/3'):
             html = (self.site/subject/path/'index.html').read_text()
             self.assertRegex(html, r'http-equiv="refresh" content="0;url=[./]*' + subject + '/"')
-        redirect = (self.site/'q/CS-2024-S2-Q37/index.html').read_text()
-        self.assertIn(subject + '/#CS-2024-S2-Q37', redirect)
+
+    def test_each_question_has_its_own_indexable_page(self):
+        page = (self.site/'q/CS-2024-S2-Q37/index.html').read_text()
+        self.assertNotIn('http-equiv="refresh"', page)
+        self.assertEqual(len(ARTICLE.findall(page)), 1)
+        self.assertIn('<meta name="robots" content="noindex,nofollow">', page)  # preview build; release pages are checked by scripts/checks/check_seo.py
+        self.assertRegex(page, r'<meta name="description" content="GATE CSE 2024 Set 2 Q37 \(')
+        self.assertIn('rel="prev" href="../../q/CS-2024-S2-Q36/"', page)
+        self.assertIn('rel="next" href="../../q/CS-2024-S2-Q38/"', page)
+        self.assertIn('href="../../papers/CS-2024-S2/#CS-2024-S2-Q37"', page)
+        listing = (self.site/'08-operating-systems/index.html').read_text()
+        self.assertIn('class="permalink" href="../q/CS-2024-S2-Q37/"', listing)
 
 
 if __name__ == '__main__': unittest.main()
