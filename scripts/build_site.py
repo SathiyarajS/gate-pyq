@@ -402,6 +402,10 @@ def main():
     render('',outfile=out/'404.html',prefix=urlparse(site_url).path,title='Page not found',kind='notfound')
     render('discrepancies',title='About this archive',kind='redirect',target='about/')  # former page; notes now sit with each answer
     guide_url = 'https://medium.com/@sathy.shanmugam/gate-cse-2027-36-years-pyq-analysis-2d9b2102b8a5'
+    guide_title = "What 3,406 GATE CSE Questions Reveal for 2027"
+    guide_description = "Analysis of 3,406 GATE CSE questions from 1991–2026 reveals recurring solution methods, topic trends and practical preparation strategies."
+    guide_image = "https://miro.medium.com/v2/resize:fit:640/1*1SFms5aN3XFvTXo2DwCj7Q.png"
+    guide_image_alt = "GATE CSE 2027, what 36 years of GATE papers reveal. The analysis covers 3,406 questions across 46 papers and finds 22 topics worth nearly half the marks and 376 recurring solution patterns."
     guide_redirect = out / 'gate2027' / 'index.html'
     guide_redirect.parent.mkdir(parents=True, exist_ok=True)
     guide_redirect.write_text(
@@ -412,7 +416,21 @@ def main():
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <meta http-equiv="refresh" content="0; url={guide_url}">
-  <title>GATE CSE 2027 Preparation Guide</title>
+  <title>{guide_title}</title>
+  <meta name="description" content="{guide_description}">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="{site_url}gate2027">
+  <meta property="og:title" content="{guide_title}">
+  <meta property="og:description" content="{guide_description}">
+  <meta property="og:image" content="{guide_image}">
+  <meta property="og:image:width" content="640">
+  <meta property="og:image:height" content="400">
+  <meta property="og:image:alt" content="{guide_image_alt}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{guide_title}">
+  <meta name="twitter:description" content="{guide_description}">
+  <meta name="twitter:image" content="{guide_image}">
+  <meta name="twitter:image:alt" content="{guide_image_alt}">
 </head>
 <body>
   <p><a href="{guide_url}">Read the GATE CSE 2027 preparation guide on Medium</a></p>
