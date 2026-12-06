@@ -1,4 +1,6 @@
 import datetime, json, sys, unittest
+from collections import Counter
+from unittest.mock import patch
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -23,11 +25,29 @@ class TelegramDailyTest(unittest.TestCase):
             for f in q['images']:
                 self.assertTrue((ROOT / 'site-assets/q' / f).is_file())
 
-    def test_one_question_a_day_without_repeats_for_a_year(self):
-        days = [t.START + datetime.timedelta(days=i) for i in range(365)]
-        ids = [t.pick(d)['question_id'] for d in days[:30]]
-        self.assertEqual(len(set(ids)), 30)
-        self.assertEqual(t.pick(days[3])['question_id'], t.pick(days[3])['question_id'])
+    def test_subject_rotation_keeps_every_question_and_spreads_subjects(self):
+        order = t.rotate_subjects(self.pool)
+        ids = [q['question_id'] for q in order]
+        self.assertCountEqual(ids, [q['question_id'] for q in self.pool])
+        self.assertEqual(len(set(ids)), len(self.pool))
+        subjects = [q['subject'] for q in order]
+        self.assertEqual(Counter(subjects), Counter(q['subject'] for q in self.pool))
+        self.assertEqual(set(subjects[:14]), set(subjects))
+        self.assertTrue(all(a != b for a, b in zip(subjects, subjects[1:] + subjects[:1])))
+
+    def test_same_date_and_pre_launch_replay_keep_their_picks(self):
+        pre_launch = t.START - datetime.timedelta(days=1)
+        day = t.START + datetime.timedelta(days=3)
+        self.assertEqual(t.pick(pre_launch), self.pool[-1])
+        self.assertEqual(t.pick(t.START), self.pool[0])
+        self.assertEqual(t.pick(day), t.pick(day))
+        with patch.object(t, 'pool', return_value=self.pool):
+            self.assertEqual(t.pick(t.START + datetime.timedelta(days=len(self.pool))), self.pool[0])
+
+    def test_rotation_can_finish_a_single_subject_or_empty_pool(self):
+        one_subject = [q for q in self.pool if q['subject'] == self.pool[0]['subject']]
+        self.assertEqual(t.rotate_subjects(one_subject), one_subject)
+        self.assertEqual(t.rotate_subjects([]), [])
 
     def test_caption_links_to_the_question_and_escapes(self):
         q = dict(self.pool[0], question_title='A < B & C', topic_title='Sets & Logic')
