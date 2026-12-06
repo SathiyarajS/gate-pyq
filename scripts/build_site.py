@@ -401,6 +401,26 @@ def main():
     # GitHub Pages serves this for any missing address at any depth, so its links are absolute (the site's own path).
     render('',outfile=out/'404.html',prefix=urlparse(site_url).path,title='Page not found',kind='notfound')
     render('discrepancies',title='About this archive',kind='redirect',target='about/')  # former page; notes now sit with each answer
+    guide_url = 'https://medium.com/@sathy.shanmugam/gate-cse-2027-36-years-pyq-analysis-2d9b2102b8a5'
+    guide_redirect = out / 'gate2027' / 'index.html'
+    guide_redirect.parent.mkdir(parents=True, exist_ok=True)
+    guide_redirect.write_text(
+        f'''<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="refresh" content="0; url={guide_url}">
+  <title>GATE CSE 2027 Preparation Guide</title>
+</head>
+<body>
+  <p><a href="{guide_url}">Read the GATE CSE 2027 preparation guide on Medium</a></p>
+</body>
+</html>
+''',
+        encoding='utf-8',
+    )
     (out/'search.json').write_text(json.dumps(search,ensure_ascii=False))
     for item in search:
         render('search-docs/'+item['id'],title=item['title'],kind='searchdoc',item=item)
