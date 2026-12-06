@@ -294,16 +294,16 @@ def main():
     counts={s:len(qs) for s,qs in groups.items()};titles={s:TITLES[int(s[:2])-1] for s in groups}
     cards=[dict(slug=s,title=titles[s],count=counts[s],topics=len(topics.get(s,{}).get('topics',[]))) for s in sorted(groups)]
     sitemap=[]  # indexable pages, in build order
-    def render(path,**ctx):
-        target=out/path/'index.html';target.parent.mkdir(parents=True,exist_ok=True)
-        prefix='../'*len(Path(path).parts) if path else './'
+    def render(path,outfile=None,prefix=None,**ctx):
+        outfile=outfile or out/path/'index.html';outfile.parent.mkdir(parents=True,exist_ok=True)
+        prefix=prefix or ('../'*len(Path(path).parts) if path else './')
         kind=ctx.get('kind')
         canonical=site_url+(ctx['target'] if kind=='redirect' else (path+'/' if path else ''))
         data=[]
         if kind=='home':data.append({'@context':'https://schema.org','@type':'WebSite','name':'GATE CS Archive','alternateName':'GATE CSE Previous Year Questions','url':site_url,'description':ctx.get('description',''),'inLanguage':'en'})
         if ctx.get('crumbs'):data.append({'@context':'https://schema.org','@type':'BreadcrumbList','itemListElement':[{'@type':'ListItem','position':i,'name':name,'item':site_url+url} for i,(name,url) in enumerate(ctx['crumbs'],1)]})
-        if args.release and kind not in ('redirect','searchdoc','offline','feedback'):sitemap.append(canonical)
-        target.write_text(env.get_template('page.html').render(prefix=prefix,canonical=canonical,site_url=site_url,verification=verification,jsonld=data,cards=cards,inventory_years=inventory_years,paper_count=len(papers),issues=issues,syllabus=syllabus,w=weights,preview=not args.release,has_math=has_math,redrawn=redrawn,redrawn_percent=round(100*redrawn/len(questions),2),**ctx))
+        if args.release and kind not in ('redirect','searchdoc','offline','feedback','notfound'):sitemap.append(canonical)
+        outfile.write_text(env.get_template('page.html').render(prefix=prefix,canonical=canonical,site_url=site_url,verification=verification,jsonld=data,cards=cards,inventory_years=inventory_years,paper_count=len(papers),issues=issues,syllabus=syllabus,w=weights,preview=not args.release,has_math=has_math,redrawn=redrawn,redrawn_percent=round(100*redrawn/len(questions),2),**ctx))
     topic_titles={(s,t['id']):t['title'] for s in groups for t in topics.get(s,{}).get('topics',[])}
     weights=site_features.weightage(questions,titles,topic_titles,off_syllabus)
     packs=[]  # what each subject or paper needs to work offline
@@ -388,6 +388,8 @@ def main():
         (out/'mock'/'a'/(p['i']+'.json')).write_text(json.dumps(dict(html=(body[:steps.start()]+body[steps.end():] if steps else body).strip(),steps=bool(steps)),ensure_ascii=False))
     render('mock',title='GATE CS mock test',kind='mock',seo_title='Free GATE CSE Mock Test: 65 Questions, GATE Pattern',description='A free, full-length GATE CSE mock test drawn from real previous year questions: 65 questions, 100 marks, 3-hour timer, virtual calculator, negative marking and a topic-wise score report.',crumbs=[('Home',''),('Mock test','mock/')],mock=dict(total=len(mock['pool']),official=sum(p['ks']=='o' for p in mock['pool']),borderline=sum(p['b'] for p in mock['pool']),recent_from=mock['recent_from'],latest=mock['latest'],recent_papers=mock['recent_papers'],mix_from=mock['mix_from'],subjects=sorted(((mock['names'][s],mock_counts[s],mock['weights']['subjects'].get(s)) for s in mock_counts),key=lambda r:-(r[2] or 15))))
     render('feedback',title='Feedback',kind='feedback')
+    # GitHub Pages serves this for any missing address at any depth, so its links are absolute (the site's own path).
+    render('',outfile=out/'404.html',prefix=urlparse(site_url).path,title='Page not found',kind='notfound')
     render('discrepancies',title='About this archive',kind='redirect',target='about/')  # former page; notes now sit with each answer
     (out/'search.json').write_text(json.dumps(search,ensure_ascii=False))
     for item in search:

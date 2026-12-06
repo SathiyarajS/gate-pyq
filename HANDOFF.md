@@ -1,6 +1,6 @@
 # Handoff: remaining work (for Codex or Claude Code on your own computer)
 
-The site is live at **https://sathiyarajs.github.io/gate-pyq/** and redeploys automatically on every push to `main` (about 20 min). What's left is mostly **redrawing questions** as real text and vector figures, which is long-running work. The owner does **no manual review**; the agent reviews its own work in a *separate* session using screenshots (see "How a paper gets verified").
+The site is live at **https://gate.nlplug.com/** (custom domain since 6 Dec 2026; old `sathiyarajs.github.io/gate-pyq/` links redirect) and redeploys automatically on every push to `main` (about 20 min). What's left is mostly **redrawing questions** as real text and vector figures, which is long-running work. The owner does **no manual review**; the agent reviews its own work in a *separate* session using screenshots (see "How a paper gets verified").
 
 **Progress at a glance:** [docs/CHECKLIST.md](docs/CHECKLIST.md) lists every task and, per paper, how many questions are drafted, verified and live.
 
@@ -254,8 +254,9 @@ python scripts/build_pdfs.py --release   # 26 PDFs into _site/pdf (a few minutes
 - Keep `data/questions.json` in its compact one-line format: `json.dumps(..., ensure_ascii=False, separators=(",", ":"))`.
 - Never change existing entries in `data/crops.json` and never run `scripts/locate_crops.py`; crop boundaries are already reviewed. The one exception is adding crops for a new year's questions during a new-year import (`docs/NEW_YEAR_IMPORT.md`), which a separate session must review. Never change a recorded sha256 to make a different file pass.
 - Never invent question text, options, figures or official keys.
+- `site_url` in `data/site-settings.json` is the public address (`https://gate.nlplug.com/`, served by GitHub Pages through a Cloudflare DNS-only CNAME). Canonical links, `sitemap.xml`, `robots.txt`, link previews, the 404 page and the PDF footers use it. `scripts/checks/check_seo.py` checks the SEO basics in CI.
 - Leave `show_redrawn_text` in `data/site-settings.json` as `false`. Redrawn text is collected for later; only the owner switches it on.
-- `star_worker_url` in `data/site-settings.json` turns on the "★ Star on GitHub" links (footer and Feedback page). It is the address of a deployment of [SathiyarajS/star-button-worker](https://github.com/SathiyarajS/star-button-worker) with `SITE = "https://sathiyarajs.github.io/gate-pyq/"` and `REPO = "SathiyarajS/gate-pyq"`; leave it empty until that is deployed. If something can't be read, keep it `draft` and log it.
+- `star_worker_url` in `data/site-settings.json` turns on the "★ Star on GitHub" links (footer and Feedback page). It is the address of a deployment of [SathiyarajS/star-button-worker](https://github.com/SathiyarajS/star-button-worker) with `SITE = "https://gate.nlplug.com/"` and `REPO = "SathiyarajS/gate-pyq"`; leave it empty until that is deployed. If something can't be read, keep it `draft` and log it.
 - Before every push, run `python scripts/validate.py`, `python -m pytest -q tests`, `node tests/test_transcription_math.js` and (after `python scripts/build_site.py --release`) `node tests/test_mock.js`.
 
 ## 6. Current state (11 Nov 2026)

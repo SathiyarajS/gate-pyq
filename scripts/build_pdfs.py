@@ -4,6 +4,12 @@ import argparse, asyncio, html, json, re
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 
+def site_url():
+    """The public address, as in build_site.py: "site_url" in data/site-settings.json, else the GitHub Pages address."""
+    path=ROOT/'data/site-settings.json'
+    settings=json.loads(path.read_text()) if path.exists() else {}
+    return (settings.get('site_url') or 'https://sathiyarajs.github.io/gate-pyq/').rstrip('/')+'/'
+
 TITLES = ['Digital Logic','Computer Organization & Architecture','Programming in C','Data Structures','Algorithms','Theory of Computation','Compiler Design','Operating Systems','Database Management Systems','Computer Networks','General Aptitude','Discrete Mathematics','Engineering Mathematics & Other Topics']
 
 PDF_CSS = """@page{size:A4;margin:16mm 15mm 18mm}
@@ -96,7 +102,7 @@ def document(subject, records, questions_only, release=False):
             '<style>'+PDF_CSS+'</style><body data-base="../">'
             '<section class="cover"><p class="sub">GATE Computer Science · 1991–2026</p><h1>'+html.escape(title)+'</h1><p class="sub">'+kind+'</p>'
             '<p>'+str(len(records))+' questions grouped by topic, newest first within each topic. Year and paper are shown in brackets for every question.</p><p>'+note+'</p>'
-            '<p class="source-note">Generated '+date.today().isoformat()+' · https://sathiyarajs.github.io/gate-pyq/</p></section>'
+            '<p class="source-note">Generated '+date.today().isoformat()+' · '+html.escape(site_url())+'</p></section>'
             +toc_html+''.join(sections)+'</body></html>')
 
 def _gray_png(job):
@@ -275,7 +281,7 @@ async def run(args):
             doc=document(subject,records,qo,args.release)
             doc=re.sub(r'src="\.\./assets/questions/([^"]+)\.webp"',lambda m:'src="'+(imgdir/(m.group(1)+'.png')).as_uri()+'"',doc)
             (pdfdir/(name+'.html')).write_text(doc)
-            footer='<div style="font-size:8px;width:100%;text-align:center;color:#666">'+('' if args.release else 'Private working preview · ')+'GATE CS · '+html.escape(TITLES[int(subject[:2])-1])+(' · questions only' if qo else '')+' · <span class="pageNumber"></span> / <span class="totalPages"></span></div>'
+            footer='<div style="font-size:8px;width:100%;text-align:center;color:#666">'+('' if args.release else 'Private working preview · ')+'GATE CS · '+html.escape(TITLES[int(subject[:2])-1])+(' · questions only' if qo else '')+(' · '+html.escape(site_url().removeprefix('https://').rstrip('/')) if args.release else '')+' · <span class="pageNumber"></span> / <span class="totalPages"></span></div>'
             jobs.append(dict(subject=subject,qo=qo,name=name,doc=doc,footer=footer,entries=len(records)))
     async with async_playwright() as p:
         launch=dict(executable_path=args.chromium if args.chromium and Path(args.chromium).is_file() else None,headless=True,args=['--no-sandbox'])

@@ -1,6 +1,6 @@
 # GATE CS Previous Year Questions (1991–2026)
 
-**Website: https://sathiyarajs.github.io/gate-pyq/**
+**Website: https://gate.nlplug.com/**
 
 Every GATE Computer Science question from 1991 to 2026, all 3,406 of them from 46 papers, with answers and worked solutions. Free, no sign-up.
 

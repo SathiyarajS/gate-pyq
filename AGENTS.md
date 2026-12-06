@@ -1,6 +1,6 @@
 # Instructions for coding agents
 
-Read **HANDOFF.md** first. It is the current task list, with setup, the transcribe and review procedures, and the rules for this repository. The live site is https://sathiyarajs.github.io/gate-pyq/ and it redeploys on every push to `main`.
+Read **HANDOFF.md** first. It is the current task list, with setup, the transcribe and review procedures, and the rules for this repository. The live site is https://gate.nlplug.com/ (the old https://sathiyarajs.github.io/gate-pyq/ links redirect there) and it redeploys on every push to `main`.
 
 The most important rules:
 - Never mark a transcription `verified` in the session that wrote it. Review happens in a fresh session (HANDOFF.md §3.3).
