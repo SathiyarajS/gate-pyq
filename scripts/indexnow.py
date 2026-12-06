@@ -3,6 +3,7 @@
 
   python scripts/indexnow.py changed _site OUT.txt   # compare with the live site's indexnow.json
   python scripts/indexnow.py submit OUT.txt _site    # send the list; run after the deploy
+  python scripts/indexnow.py all https://gate.nlplug.com/ DIR   # resubmit every live page (manual workflow)
 
 The build writes indexnow.json ({"key":…, "pages": {url: hash}}). `changed` downloads the copy
 that is live now and lists every page that is new or whose HTML changed; if the live site has
@@ -59,7 +60,16 @@ def submit(listing, site):
             print(f'IndexNow: request failed: {e}')
 
 
+def everything(base, folder):
+    """Download the live indexnow.json into folder and submit every page in it."""
+    folder = Path(folder); folder.mkdir(parents=True, exist_ok=True)
+    with urllib.request.urlopen(urllib.request.Request(base.rstrip('/') + '/indexnow.json', headers={'User-Agent': 'gate-pyq-deploy'}), timeout=30) as r:
+        (folder / 'indexnow.json').write_bytes(r.read())
+    (folder / 'indexnow.txt').write_text(''.join(u + '\n' for u in manifest(folder)['pages']))
+    submit(folder / 'indexnow.txt', folder)
+
+
 if __name__ == '__main__':
-    if len(sys.argv) != 4 or sys.argv[1] not in ('changed', 'submit'):
+    if len(sys.argv) != 4 or sys.argv[1] not in ('changed', 'submit', 'all'):
         sys.exit(__doc__)
-    changed(sys.argv[2], sys.argv[3]) if sys.argv[1] == 'changed' else submit(sys.argv[2], sys.argv[3])
+    {'changed': changed, 'submit': submit, 'all': everything}[sys.argv[1]](sys.argv[2], sys.argv[3])
