@@ -1,0 +1,52 @@
+name: Telegram one-time MCQ test
+on:
+  push:
+    branches: [test/telegram-single-mcq-20261206]
+    paths: [.github/workflows/telegram-one-time-mcq-test.yml]
+permissions:
+  contents: read
+jobs:
+  post-once:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'Pillow>=10,<13'
+      - name: Verify one live MCQ through the existing sender
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python - <<'PY'
+          import os
+          from scripts import telegram_daily as daily
+          if not all(os.environ.get(k, '').strip() for k in ('TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID')):
+              raise SystemExit('Missing Telegram configuration; nothing posted')
+          q = next(q for q in reversed(daily.pool()) if daily.single_answer(q))
+          print('Test question:', q['question_id'], flush=True)
+          daily.pick = lambda _: q
+          caption = daily.caption
+          daily.caption = lambda *a, **kw: 'Test post · ' + caption(*a, **kw)
+          send = daily.call
+          def checked(token, method, fields, files=None):
+              result = send(token, method, fields, files)
+              payload = result.get('result', {})
+              field = {'sendPhoto': 'photo', 'sendPoll': 'poll'}[method]
+              if result.get('ok') is not True or not payload.get(field):
+                  raise SystemExit(f'Telegram did not confirm {method}')
+              if method == 'sendPoll' and payload[field].get('type') != 'quiz':
+                  raise SystemExit('Telegram returned a poll that was not a quiz')
+              if payload.get('chat', {}).get('username'):
+                  print(f"Telegram confirmed {method}: https://t.me/{payload['chat']['username']}/{payload['message_id']}", flush=True)
+              else:
+                  print(f'Telegram confirmed {method}', flush=True)
+              return result
+          daily.call = checked
+          daily.main()
+          PY
