@@ -140,6 +140,11 @@ def collection_intro(qs, title, subject_title, papers, label_of, marked, shares,
     return ' '.join(text)
 
 
+# Topics whose questions moved to another subject's topic when the syllabus was regrouped. For ranking and
+# trends they count as the topic they moved to, so a move does not look like a topic fading away.
+TOPIC_MOVES = {('12-discrete-mathematics', 'probability'): ('13-other-topics', 'probability-statistics')}
+
+
 def important_topics(marked, topic_share, titles, topic_titles, off, recent_years=5, long_years=10):
     """Topics ranked by the marks they carried in recent papers, with trend and how often they appear.
 
@@ -151,13 +156,17 @@ def important_topics(marked, topic_share, titles, topic_titles, off, recent_year
     older = [p for p, y in marked if latest - long_years < y <= latest - recent_years]
     longp = recent + older
     avg = lambda shares, ids: sum(shares.get(p, 0) for p in ids) / len(ids) if ids else 0
+    merged = collections.defaultdict(collections.Counter)
+    for key, shares in topic_share.items():
+        merged[TOPIC_MOVES.get(key, key)].update(shares)
     rows = []
-    for (s, t), shares in topic_share.items():
+    for (s, t), shares in merged.items():
         if (s, t) in off or t in ('other', 'unreviewed') or (s, t) not in topic_titles: continue
         r, o, l = avg(shares, recent), avg(shares, older), avg(shares, longp)
         asked = sum(1 for p in recent if shares.get(p, 0) > 0)
         if not l: continue
-        trend = 'rising' if older and r - o >= 0.5 and r >= 1.25 * o else ('falling' if older and o - r >= 0.5 and r <= 0.8 * o else 'steady')
+        big = max(r, o) >= 1  # under a mark a paper either way, a change is noise
+        trend = 'rising' if older and big and r - o >= 0.5 and r >= 1.25 * o else ('falling' if older and big and o - r >= 0.5 and r <= 0.8 * o else 'steady')
         rows.append(dict(subject=s, topic=t, title=topic_titles[(s, t)], subject_title=titles[s], recent=r, older=o, long=l,
                          recent_text=_num(r), long_text=_num(l), older_text=_num(o), asked=asked, trend=trend))
     rows.sort(key=lambda r: (-r['recent'], -r['long'], r['title']))

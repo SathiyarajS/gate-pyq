@@ -1,0 +1,28 @@
+name: Telegram question of the day
+
+# Posts one past GATE CSE question (image, quiz poll for single-answer MCQs, link to the solution)
+# to the channel in TELEGRAM_CHAT_ID, every morning in India. Needs two repository secrets:
+# TELEGRAM_BOT_TOKEN (from @BotFather) and TELEGRAM_CHAT_ID (e.g. @yourchannel; the bot must be its admin).
+# Without them the job only prints what it would post.
+on:
+  schedule:
+    - cron: '17 2 * * *'   # 07:47 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'Pillow>=10,<13'
+      - name: Post today's question
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python scripts/telegram_daily.py

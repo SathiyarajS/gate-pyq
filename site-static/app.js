@@ -19,9 +19,10 @@ function check(key,input,type){
  if(type==='NAT'&&input.trim()!==''&&Number.isFinite(Number(input))){const m=key.match(/^(-?\d+(?:\.\d+)?) to (-?\d+(?:\.\d+)?)$/);if(m)return Number(input)>=Number(m[1])&&Number(input)<=Number(m[2]);}
  return null;
 }
+if(navigator.share)for(const b of document.querySelectorAll('.question .copy-link'))b.textContent='Share';
 document.addEventListener('click',async event=>{const b=event.target.closest('button');if(!b)return;const article=b.closest('.question');if(!article)return;
  if(b.classList.contains('bookmark'))save(article,{bookmarked:!(state[article.dataset.id]?.bookmarked)});
- if(b.classList.contains('copy-link')){const url=new URL('q/'+article.dataset.id+'/',base).href;try{await navigator.clipboard.writeText(url);b.textContent='Copied';}catch{prompt('Copy this link',url);}}
+ if(b.classList.contains('copy-link')){const url=new URL('q/'+article.dataset.id+'/',base).href;if(navigator.share){const label=(article.querySelector('.question-meta span')?.textContent||'').trim(),heading=(article.querySelector('h2')||document.querySelector('main h1'))?.textContent?.trim()||'';try{await navigator.share({title:[label,heading].filter(Boolean).join(': '),url});}catch(e){if(e&&e.name!=='AbortError')prompt('Copy this link',url);}return;}try{await navigator.clipboard.writeText(url);b.textContent='Copied';}catch{prompt('Copy this link',url);}}
  if(b.classList.contains('choice')&&b.classList.contains('multi')){b.setAttribute('aria-pressed',String(b.getAttribute('aria-pressed')!=='true'));return;}
  if(b.classList.contains('choice')||b.classList.contains('check-answer')){
   const type=article.dataset.type,key=article.dataset.key;let input='';
