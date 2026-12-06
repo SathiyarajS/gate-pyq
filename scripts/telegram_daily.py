@@ -117,7 +117,12 @@ def main():
     args = ap.parse_args()
     day = datetime.date.fromisoformat(args.date) if args.date else datetime.datetime.now(IST).date()
     q = pick(day); url = f"{site_url()}q/{q['question_id']}/"; answer = single_answer(q); text = caption(q, url, poll=bool(answer))
-    token, chat = os.environ.get('TELEGRAM_BOT_TOKEN', ''), os.environ.get('TELEGRAM_CHAT_ID', '')
+    # Secrets pasted from a phone often carry a trailing newline or spaces.
+    token, chat = os.environ.get('TELEGRAM_BOT_TOKEN', '').strip(), os.environ.get('TELEGRAM_CHAT_ID', '').strip()
+    if token and not re.fullmatch(r'\d+:[A-Za-z0-9_-]{20,}', token):
+        raise SystemExit('TELEGRAM_BOT_TOKEN does not look like a bot token (digits, a colon, then letters); copy it again from @BotFather')
+    if chat and not re.fullmatch(r'@[A-Za-z0-9_]{5,}|-?\d+', chat):
+        raise SystemExit('TELEGRAM_CHAT_ID should be the channel username with @ (e.g. @gatecsdaily) or a numeric chat id')
     if args.dry_run or not (token and chat):
         out = Path(os.environ.get('RUNNER_TEMP', '/tmp')) / f"{q['question_id']}.png"; out.write_bytes(image_png(q))
         print(('Dry run' if args.dry_run else 'TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set; nothing posted') + f" for {day}:\n{text}\nimage: {out}\npoll answer: {answer or 'none'}")

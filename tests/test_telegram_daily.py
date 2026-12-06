@@ -44,3 +44,11 @@ class TelegramDailyTest(unittest.TestCase):
 
 
 if __name__ == '__main__': unittest.main()
+
+
+class SecretsTest(unittest.TestCase):
+    def test_stray_whitespace_is_ignored_and_bad_values_explained(self):
+        import os, subprocess
+        env = dict(os.environ, TELEGRAM_BOT_TOKEN='not a token\n', TELEGRAM_CHAT_ID='@gatecsdaily\n')
+        r = subprocess.run([sys.executable, str(ROOT / 'scripts/telegram_daily.py'), '--date', '2026-12-07'], env=env, capture_output=True, text=True)
+        self.assertIn('does not look like a bot token', r.stderr)
