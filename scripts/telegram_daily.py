@@ -7,11 +7,13 @@
 Environment: TELEGRAM_BOT_TOKEN (from @BotFather) and TELEGRAM_CHAT_ID (the channel, e.g. @gatecsdaily;
 the bot must be an admin of it). Without them the script prints what it would post and exits cleanly.
 
-The question comes from a fixed shuffled order of questions that have an official key, are in the current
-syllabus, carry no discrepancy note and have their original image, so each day differs and nothing repeats
-for years. Single-answer MCQs get a quiz poll; the post links to the question's page for the solution.
+The question comes from a fixed, subject-rotated shuffle of questions that have an official key, are in
+the current syllabus, carry no discrepancy note and have their original image. Questions do not repeat
+until the pool cycles, if the pool stays unchanged. Single-answer MCQs get a quiz poll; the post links
+to the question's page for the solution.
 """
 import argparse, datetime, io, json, os, random, re, sys, urllib.error, urllib.request, uuid
+from collections import deque
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,9 +52,41 @@ def pool():
     return out
 
 
+def rotate_subjects(questions):
+    """Interleave the shuffle while keeping each subject's share of the pool."""
+    queues = {}
+    for question in questions:
+        queues.setdefault(question['subject'], deque()).append(question)
+    weights = {subject: len(queue) for subject, queue in queues.items()}
+    credit = dict.fromkeys(queues, 0)
+    total = len(questions)
+    ordered = []
+    previous = None
+    while queues:
+        for subject in queues:
+            credit[subject] += weights[subject]
+        if not ordered:
+            # Preserve the original first day's pick; dict order comes from the shuffle.
+            subject = next(iter(queues))
+        else:
+            # Prefer the most overdue subject, but don't repeat the last one
+            # while another subject still has questions.
+            subject = max((s for s in queues if s != previous), key=credit.get, default=previous)
+        credit[subject] -= total
+        ordered.append(queues[subject].popleft())
+        if not queues[subject]:
+            del queues[subject]
+        previous = subject
+    return ordered
+
+
 def pick(day):
     questions = pool()
-    return questions[(day - START).days % len(questions)]
+    offset = (day - START).days
+    # Keep replays of posts sent before the subject rotation began unchanged.
+    if offset >= 0:
+        questions = rotate_subjects(questions)
+    return questions[offset % len(questions)]
 
 
 def site_url():
