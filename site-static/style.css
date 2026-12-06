@@ -75,3 +75,4 @@ header .install{grid-area:install;justify-self:end}header .install-app{font-weig
 .star-note{margin:0 0 16px;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--ink)}
 .star-ask{color:var(--muted)}.star-ask a{font-weight:600}
 .crumbs{gap:6px;font-size:.8rem;color:var(--muted);padding-top:8px}.crumbs a{color:var(--muted)}.question-meta a.permalink{color:inherit;text-decoration:none}.question-meta a.permalink:hover{text-decoration:underline}.question-nav{justify-content:space-between}.more-links{font-size:.9rem;color:var(--muted)}
+.page-intro .intro{max-width:780px;color:var(--muted)}.analysis{max-width:900px}.analysis table{font-size:.85rem;margin:8px 0 4px}.analysis td,.analysis th{text-align:left}

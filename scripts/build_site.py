@@ -12,6 +12,7 @@ from transcription import load_paper, resolve
 import site_features
 import mock_pool
 import question_groups
+import seo_content
 import animations
 from reader_text import reader, answer
 TITLES = ['Digital Logic','Computer Organization & Architecture','Programming in C','Data Structures','Algorithms','Theory of Computation','Compiler Design','Operating Systems','Database Management Systems','Computer Networks','General Aptitude','Discrete Mathematics','Engineering Mathematics & Other Topics']
@@ -309,6 +310,7 @@ def main():
     packs=[]  # what each subject or paper needs to work offline
     def sortkey(q):return (-q['year'],q['paper_id'],tuple(int(n) for n in re.findall(r'\d+',q['source_question_number'])))
     search=[];subject_seen=[];paper_seen=[]
+    marked,paper_share,subject_share,topic_share=seo_content.marks_shares(questions)
     for subject,qs in sorted(groups.items()):
         topic_list=topics.get(subject,{}).get('topics',[]) or [{'id':'unreviewed','title':'Draft grouping: topic review pending'}]
         allowed={t['id'] for t in topic_list};off_topics={t for (s,t) in off_syllabus if s==subject};urls=[subject+'/index.json','search.json']
@@ -330,11 +332,15 @@ def main():
             members=sorted([u['representative']]+u['alternatives'],key=sortkey);gid=u['group']['id']
             for n,q in enumerate(members):q['similar']=dict(url=f'{subject}/similar/{gid}/#'+q['question_id'],others=len(members)-1);q['alt']=n>0
             similar_pages.append((gid,u['group'],members))
-        render(subject,title=titles[subject],kind='subject',seo_title=f'{titles[subject]} GATE CSE PYQs ({inventory_years[0]}–{inventory_years[-1]}) with Solutions',description=f'All {len(qs)} GATE CSE {titles[subject]} previous year questions from {inventory_years[0]}–{inventory_years[-1]}, grouped into {len(topic_list)} topics, with answer keys, step-by-step solutions and free PDFs.',crumbs=[('Home',''),(titles[subject],subject+'/')],questions=qs,subject=subject,topics=topic_list,total=len(qs),heat=heat,off_topics=off_topics,topic_weights=weights['subject_topics'][subject] if weights else None,years=years(qs),pageable=True);urls.append(subject+'/')
+        topic_counts=sorted(((t['title'],sum(q['topic']==t['id'] for q in qs)) for t in topic_list if t['id'] not in ('other','unreviewed')),key=lambda r:-r[1])
+        intro=seo_content.collection_intro(qs,titles[subject],titles[subject],papers,paper_seo,marked,subject_share.get(subject,{}),'subject',topic_rows=topic_counts,groups=len(similar_pages))
+        render(subject,title=titles[subject],kind='subject',intro=intro,seo_title=f'{titles[subject]} GATE CSE PYQs ({inventory_years[0]}–{inventory_years[-1]}) with Solutions',description=f'All {len(qs)} GATE CSE {titles[subject]} previous year questions from {inventory_years[0]}–{inventory_years[-1]}, grouped into {len(topic_list)} topics, with answer keys, step-by-step solutions and free PDFs.',crumbs=[('Home',''),(titles[subject],subject+'/')],questions=qs,subject=subject,topics=topic_list,total=len(qs),heat=heat,off_topics=off_topics,topic_weights=weights['subject_topics'][subject] if weights else None,years=years(qs),pageable=True);urls.append(subject+'/')
         subject_seen.extend(q['question_id'] for q in qs)
         for t in topic_list:
             tqs=[q for q in qs if q['topic']==t['id']];base=f'{subject}/topic/{t["id"]}'
-            render(base,title=titles[subject]+' · '+t['title'],kind='topic',seo_title=f"{t['title']}: {titles[subject]} GATE CSE PYQs with Solutions",description=f"{len(tqs)} GATE CSE previous year questions on {t['title']} ({titles[subject]}), newest first, with answer keys and step-by-step solutions.",crumbs=[('Home',''),(titles[subject],subject+'/'),(t['title'],base+'/')],questions=tqs,subject=subject,topics=topic_list,total=len(tqs),off_topics=off_topics,topic_off=off_syllabus.get((subject,t['id'])),years=years(tqs),pageable=True);urls.append(base+'/')
+            tgroups=sum(1 for _,_,members in similar_pages if any(m['topic']==t['id'] for m in members))
+            intro=seo_content.collection_intro(tqs,t['title'],titles[subject],papers,paper_seo,marked,topic_share.get((subject,t['id']),{}),'topic',groups=tgroups) if t['id'] not in ('other','unreviewed') else ''
+            render(base,title=titles[subject]+' · '+t['title'],kind='topic',intro=intro,seo_title=f"{t['title']}: {titles[subject]} GATE CSE PYQs with Solutions",description=f"{len(tqs)} GATE CSE previous year questions on {t['title']} ({titles[subject]}), newest first, with answer keys and step-by-step solutions.",crumbs=[('Home',''),(titles[subject],subject+'/'),(t['title'],base+'/')],questions=tqs,subject=subject,topics=topic_list,total=len(tqs),off_topics=off_topics,topic_off=off_syllabus.get((subject,t['id'])),years=years(tqs),pageable=True);urls.append(base+'/')
             for n in range(2,math.ceil(len(tqs)/10)+1):render(f'{base}/page/{n}',title=t['title'],kind='redirect',target=base+'/')
         for gid,group,members in similar_pages:
             repeat_only=gid.startswith('repeat-')
@@ -357,6 +363,10 @@ def main():
         qs=[q for q in questions if q['paper_id']==paper['paper_id']];qs.sort(key=lambda q:tuple(int(n) for n in re.findall(r'\d+',q['source_question_number'])))
         paper_seen.extend(q['question_id'] for q in qs)
         render('papers/'+paper['paper_id'],title=paper_label(paper['paper_id']),kind='paper',seo_title=paper_seo(paper['paper_id'])+' Question Paper with Answer Key & Solutions',description=f"All {len(qs)} questions of the {paper_seo(paper['paper_id'])} paper in exam order, with the official answer key where published and step-by-step solutions.",crumbs=[('Home',''),('Papers','papers/'),(paper_seo(paper['paper_id']),'papers/'+paper['paper_id']+'/')],questions=qs,paper_view=True,total=len(qs))
+        pname=paper_seo(paper['paper_id']);a=seo_content.paper_analysis(paper,qs,questions,titles,topic_titles,paper_share,pname)
+        render('papers/'+paper['paper_id']+'/analysis',title=pname+' paper analysis',kind='analysis',a=a,paper_id=paper['paper_id'],paper_name=pname,
+               seo_title=pname+' Paper Analysis: Subject-wise Marks, Topics and Repeats',description=plain(a['summary'],158),
+               crumbs=[('Home',''),('Papers','papers/'),(pname,'papers/'+paper['paper_id']+'/'),('Analysis','papers/'+paper['paper_id']+'/analysis/')])
         packs.append(dict(id=paper['paper_id'],title=paper_label(paper['paper_id']),group='paper',note=f'{len(qs)} questions',urls=['papers/'+paper['paper_id']+'/']+['assets/questions/'+c['file'] for q in qs for c in q.get('original_crops',[])]))
     # One page per question, in paper order with previous/next: the address that "Copy link" shares and search engines index.
     for paper in papers:
@@ -406,6 +416,14 @@ def main():
         # Search engines: every indexable page, plus a robots.txt that points to it (read only at a domain root, so it matters once the site has its own domain).
         (out/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+''.join(f'<url><loc>{xml_escape(u)}</loc></url>\n' for u in sitemap)+'</urlset>\n')
         (out/'robots.txt').write_text(f'User-agent: *\nAllow: /\nSitemap: {site_url}sitemap.xml\n')
+        # IndexNow (Bing, Yandex and others): the key file proves the site is ours; indexnow.json lets the
+        # deploy workflow submit only the pages whose HTML changed since the last deploy (scripts/indexnow.py).
+        key=str(settings.get('indexnow_key') or '')
+        if key:
+            if not re.fullmatch(r'[A-Za-z0-9-]{8,128}',key):raise SystemExit('indexnow_key must be 8-128 letters, digits or dashes')
+            (out/(key+'.txt')).write_text(key)
+            pages={u:hashlib.sha256((out/u.removeprefix(site_url)/'index.html').read_bytes()).hexdigest()[:16] for u in sitemap}
+            (out/'indexnow.json').write_text(json.dumps({'key':key,'pages':pages},separators=(',',':')))
     (out/'build-report.json').write_text(json.dumps({'mode':'release' if args.release else 'private-preview','redrawn_questions':redrawn,'redrawn_text_shown':show_redrawn,'redrawn_by_paper':redrawn_by_paper,'questions':len(questions),'papers':len(papers),'subject_counts':counts,'limitations':issues,'original_crop_questions':len(crop_assets),'original_crop_parts':sum(map(len,crop_assets.values())),'topic_review_counts':dict(topic_review_counts),'topic_nonreviewed_ids':nonreviewed_topics},indent=2))
     print(f'Built {"RELEASE" if args.release else "PRIVATE PREVIEW"}: {len(questions)} questions, {len(papers)} papers, {len(groups)} subjects in {out}')
     print('\n'.join(issues))

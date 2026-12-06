@@ -47,6 +47,17 @@ problems += [f'title used on {n} pages: {t}' for t, n in titles.items() if n > 1
 for doc in list((site / 'search-docs').glob('*/index.html'))[:50]:
     if '<meta name="robots" content="noindex,follow">' not in doc.read_text()[:3000]:
         problems.append(f'{doc.relative_to(site)}: search-index page is indexable')
+manifest = site / 'indexnow.json'
+if manifest.exists():
+    data = json.loads(manifest.read_text())
+    if set(data['pages']) != set(urls):
+        problems.append('indexnow.json does not list exactly the sitemap pages')
+    if (site / (data['key'] + '.txt')).read_text() != data['key']:
+        problems.append('IndexNow key file does not match the key')
+for kind in ('analysis',):
+    analyses = [u for u in urls if re.fullmatch(re.escape(base) + r'papers/[^/]+/analysis/', u)]
+    if len(analyses) != len(list((site / 'papers').glob('*/index.html'))):
+        problems.append(f'{len(analyses)} paper analysis pages in sitemap.xml for {len(list((site / "papers").glob("*/index.html")))} papers')
 if not (site / 'assets/icons/og-image.png').exists():
     problems.append('assets/icons/og-image.png is missing')
 
