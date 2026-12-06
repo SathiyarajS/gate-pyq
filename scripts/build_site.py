@@ -301,7 +301,7 @@ def main():
         kind=ctx.get('kind')
         canonical=site_url+(ctx['target'] if kind=='redirect' else (path+'/' if path else ''))
         data=[]
-        if kind=='home':data.append({'@context':'https://schema.org','@type':'WebSite','name':'GATE CS Archive','alternateName':'GATE CSE Previous Year Questions','url':site_url,'description':ctx.get('description',''),'inLanguage':'en'})
+        if kind=='home':data.append({'@context':'https://schema.org','@type':'WebSite','name':'GATE CS Archive','alternateName':'GATE CSE Previous Year Questions','url':site_url,'description':ctx.get('description',''),'inLanguage':'en','publisher':{'@type':'Organization','name':'NL Plug Solutions','url':'https://nlplug.com/'}})
         if ctx.get('crumbs'):data.append({'@context':'https://schema.org','@type':'BreadcrumbList','itemListElement':[{'@type':'ListItem','position':i,'name':name,'item':site_url+url} for i,(name,url) in enumerate(ctx['crumbs'],1)]})
         if args.release and kind not in ('redirect','searchdoc','offline','feedback','notfound'):sitemap.append(canonical)
         outfile.write_text(env.get_template('page.html').render(prefix=prefix,canonical=canonical,site_url=site_url,verification=verification,jsonld=data,cards=cards,inventory_years=inventory_years,paper_count=len(papers),issues=issues,syllabus=syllabus,w=weights,preview=not args.release,has_math=has_math,redrawn=redrawn,redrawn_percent=round(100*redrawn/len(questions),2),**ctx))
@@ -406,7 +406,7 @@ def main():
         render('search-docs/'+item['id'],title=item['title'],kind='searchdoc',item=item)
     # Offline: per-subject and per-paper packs, the always-cached core, the web app manifest and the service worker.
     (out/'manifest.webmanifest').write_text(json.dumps({'name':'GATE CS Archive','short_name':'GATE CS','description':f'GATE Computer Science previous-year questions, {inventory_years[0]}–{inventory_years[-1]}, with sources, answers and solutions.','start_url':'./','scope':'./','display':'standalone','background_color':'#f7f7f1','theme_color':'#006a51','icons':[{'src':'assets/icons/icon-192.png','sizes':'192x192','type':'image/png'},{'src':'assets/icons/icon-512.png','sizes':'512x512','type':'image/png'},{'src':'assets/icons/maskable-512.png','sizes':'512x512','type':'image/png','purpose':'maskable'}]},indent=1))
-    core=['','papers/','about/','mock/','mock/pool.json','assets/mock.css','assets/mock-core.js','assets/mock.js']+(['weightage/'] if weights else [])+['manifest.webmanifest','assets/style.css','assets/app.js','assets/offline.js','assets/steps.js']+sorted('assets/steps/'+f.name for f in (ROOT/'site-static/steps').glob('*.js'))+['assets/icons/icon-192.png']
+    core=['','papers/','about/','mock/','mock/pool.json','assets/mock.css','assets/mock-core.js','assets/mock.js']+(['weightage/'] if weights else [])+['manifest.webmanifest','assets/style.css','assets/app.js','assets/offline.js','assets/steps.js']+sorted('assets/steps/'+f.name for f in (ROOT/'site-static/steps').glob('*.js'))+['assets/icons/icon-192.png','assets/icons/nlplug-mark.svg']
     if has_math:core+=['assets/vendor/katex/katex.min.css','assets/vendor/katex/katex.min.js']+['assets/vendor/katex/fonts/'+f.name for f in sorted((katex_dir/'fonts').glob('*.woff2'))]
     pack_index,core_files,offline_total=site_features.write_offline(out,packs,core)
     render('offline',title='Study without a connection.',kind='offline',packs=pack_index,offline_total=offline_total)
