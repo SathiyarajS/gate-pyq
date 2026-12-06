@@ -116,8 +116,8 @@ def paper_analysis(paper, qs, questions, titles, topic_titles, shares, label):
                 compared_with=len(earlier), summary=' '.join(lead), unit=unit)
 
 
-def collection_intro(qs, title, subject_title, papers, label_of, marked, shares, kind, topic_rows=None, groups=0):
-    """Two to four sentences about a subject or topic, counted from its questions.
+def collection_intro(qs, title, subject_title, papers, label_of, marked, shares, kind, topic_rows=None):
+    """Two or three sentences about a subject or topic, counted from its questions.
 
     marked: [(paper_id, year)] for papers from 2003 on with every question's marks recorded, oldest first.
     shares: {paper_id: marks this subject or topic carried, per 100 marks of that paper}.
@@ -137,6 +137,38 @@ def collection_intro(qs, title, subject_title, papers, label_of, marked, shares,
         text.append('Since 2014 the questions have been ' + _join(f"{n} {t}" for t, n in types.most_common()) + '.')
     if kind == 'subject' and topic_rows:
         text.append('The most-asked topics are ' + _join(f"{t} ({n})" for t, n in topic_rows[:4]) + '.')
-    if groups:
-        text.append(f"{_plural(groups, 'group')} of questions here are solved the same way; “One per method” keeps the newest of each.")
     return ' '.join(text)
+
+
+def important_topics(marked, topic_share, titles, topic_titles, off, recent_years=5, long_years=10):
+    """Topics ranked by the marks they carried in recent papers, with trend and how often they appear.
+
+    Only topics in the current syllabus (not in `off`), and no catch-all "other"/"unreviewed" groups.
+    """
+    if not marked: return None
+    latest = marked[-1][1]
+    recent = [p for p, y in marked if y > latest - recent_years]
+    older = [p for p, y in marked if latest - long_years < y <= latest - recent_years]
+    longp = recent + older
+    avg = lambda shares, ids: sum(shares.get(p, 0) for p in ids) / len(ids) if ids else 0
+    rows = []
+    for (s, t), shares in topic_share.items():
+        if (s, t) in off or t in ('other', 'unreviewed') or (s, t) not in topic_titles: continue
+        r, o, l = avg(shares, recent), avg(shares, older), avg(shares, longp)
+        asked = sum(1 for p in recent if shares.get(p, 0) > 0)
+        if not l: continue
+        trend = 'rising' if older and r - o >= 0.5 and r >= 1.25 * o else ('falling' if older and o - r >= 0.5 and r <= 0.8 * o else 'steady')
+        rows.append(dict(subject=s, topic=t, title=topic_titles[(s, t)], subject_title=titles[s], recent=r, older=o, long=l,
+                         recent_text=_num(r), long_text=_num(l), older_text=_num(o), asked=asked, trend=trend))
+    rows.sort(key=lambda r: (-r['recent'], -r['long'], r['title']))
+    for i, r in enumerate(rows, 1): r['rank'] = i
+    first_recent = min(y for p, y in marked if p in recent); first_long = min(y for p, y in marked if p in longp)
+    top10 = sum(r['recent'] for r in rows[:10])
+    always = [r for r in rows if r['asked'] == len(recent)]
+    rising = [r for r in rows if r['trend'] == 'rising'][:6]
+    falling = sorted((r for r in rows if r['trend'] == 'falling'), key=lambda r: r['recent'] - r['older'])[:6]
+    summary = (f"Across the {len(recent)} GATE CSE papers from {first_recent} to {latest}, the ten heaviest topics carried {_num(top10)} of every 100 marks. "
+               f"{_plural(len(always), 'topic')} appeared in every one of those papers" + (f", led by {_join(r['title'] for r in always[:3])}" if always else '') + '. '
+               + (f"Rising compared with {first_long}–{first_recent - 1}: {_join(r['title'] for r in rising[:3])}." if rising else ''))
+    return dict(rows=rows, recent_papers=len(recent), long_papers=len(longp), first_recent=first_recent, first_long=first_long, latest=latest,
+                next_year=latest + 1, top10=_num(top10), always=always, rising=rising, falling=falling, summary=summary.strip())
